@@ -27,6 +27,7 @@ I am running it in Ubuntu Server 22.04; I also tested this setup on a [Synology 
   - [Cross-Seed](#cross-seed)
   - [qBittorrent](#qbittorrent)
   - [Jellyfin](#jellyfin)
+    - [Fail2ban for Jellyfin](#fail2ban-for-jellyfin)
   - [Homepage](#homepage)
   - [Seerr](#seerr)
   - [Traefik and SSL Certificates](#traefik-and-ssl-certificates)
@@ -75,6 +76,7 @@ I am running it in Ubuntu Server 22.04; I also tested this setup on a [Synology 
 | [Jellyseer](https://seerr.dev/)                                    | Manages requests for your media library                                                                                                                       | [docker pull ghcr.io/seerr-team/seerr:sha-04b9d87](https://github.com/seerr-team/seerr/pkgs/container/seerr)                | `$SEERR_HOSTNAME` |
 | [Homepage](https://gethomepage.dev)                                | Application dashboard                                                                                                                                         | [gethomepage/homepage](https://github.com/gethomepage/homepage/pkgs/container/homepage)  | /                      |
 | [Traefik](https://traefik.io)                                      | Reverse proxy                                                                                                                                                 | [traefik](https://hub.docker.com/_/traefik)                                              |                        |
+| [Fail2ban](https://www.fail2ban.org/)                              | Optional - Bans IPs after repeated Jellyfin login failures<br/>Enable with `COMPOSE_PROFILES=fail2ban`                                                        | [linuxserver/fail2ban](https://hub.docker.com/r/linuxserver/fail2ban)                    |                        |
 | [Watchtower](https://watchtower.nickfedor.com)                     | Automated Docker images update                                                                                                                                | [nicholas-fedor/watchtower](https://ghcr.io/nicholas-fedor/watchtower)                   |                        |
 | [Autoheal](https://github.com/willfarrell/docker-autoheal/)        | Monitor and restart unhealthy Docker containers                                                                                                               | [willfarrell/autoheal](https://hub.docker.com/r/willfarrell/autoheal)                    |                        |
 | [Lidarr](https://lidarr.audio)                                     | Optional - Music collection manager for Usenet and BitTorrent users<br/>Enable with `COMPOSE_PROFILES=lidarr`                                                 | [linuxserver/lidarr](https://hub.docker.com/r/linuxserver/lidarr)                        | /lidarr                |
@@ -109,7 +111,7 @@ If you want to show Jellyfin information in the homepage, create it in Jellyfin 
 | Variable                       | Description                                                                                                                                                                                            | Default                                          |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
 | `COMPOSE_FILE`                 | Docker compose files to load                                                                                                                                                                           |                                                  |
-| `COMPOSE_PROFILES`             | Docker compose profiles to load (`flaresolverr`, `adguardhome`, `sabnzbd`)                                                                                                                             |                                                  |
+| `COMPOSE_PROFILES`             | Docker compose profiles to load (for example `flaresolverr`, `adguardhome`, `sabnzbd`, `fail2ban`)                                                                                                    |                                                  |
 | `USER_ID`                      | ID of the user to use in Docker containers                                                                                                                                                             | `1000`                                           |
 | `GROUP_ID`                     | ID of the user group to use in Docker containers                                                                                                                                                       | `1000`                                           |
 | `TIMEZONE`                     | TimeZone used by the container.                                                                                                                                                                        | `America/New_York`                               |
@@ -285,6 +287,25 @@ The public route requires TCP 80/443. Do not forward host TCP 8096/8920 or UDP 7
 
 The archived third-party Jellyfin SSO plugin can optionally be tried on the public browser UI, but it is
 web/Quick Connect oriented and is not a reliable replacement for native Jellyfin credentials.
+
+### Fail2ban for Jellyfin
+
+The optional `fail2ban` profile watches Jellyfin's application logs and bans an IP after three failed
+password attempts within 10 minutes. The default ban lasts one hour. Enable it with:
+
+```
+docker compose --profile fail2ban up -d
+```
+
+Fail2ban uses the host network and `NET_ADMIN`/`NET_RAW` capabilities to add bans to Docker's `DOCKER-USER`
+firewall chain. The ban applies to traffic forwarded to Traefik on ports 80 and 443, so a banned address
+will also lose access to other services behind those Traefik ports until the ban expires.
+
+Before enabling it, configure Traefik as a **Known Proxy** in Jellyfin's Dashboard under **Networking** so
+Jellyfin logs the real client IP from the forwarded headers. Verify a failed-login log entry contains the
+client's address, not Traefik's Docker address; otherwise Fail2ban could ban Traefik and block everyone.
+The jail and filter are in `fail2ban/config/fail2ban/`. Add trusted addresses to `ignoreip` in `jail.local`
+if you need to exempt them.
 
 ## Homepage
 

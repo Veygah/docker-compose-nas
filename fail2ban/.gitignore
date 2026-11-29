@@ -1,0 +1,7 @@
+/config/*
+!/config/fail2ban/
+/config/fail2ban/*
+!/config/fail2ban/jail.local
+!/config/fail2ban/filter.d/
+/config/fail2ban/filter.d/*
+!/config/fail2ban/filter.d/jellyfin.conf
